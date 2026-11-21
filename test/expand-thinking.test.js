@@ -3,13 +3,17 @@ const assert = require('node:assert/strict');
 const { createController } = require('../media/expand-thinking');
 const { collapsible, documentFor } = require('./dom');
 
+function headerOf(root) {
+  return root.querySelector(':scope > [data-component="collapsible-header"]');
+}
+
 function setup(children) {
   const body = collapsible({ classes: 'host', action: 'Host', open: true, children });
   body.className = 'body';
   delete body.attrs['data-open'];
   const doc = documentFor(body);
   let clock = 0;
-  const controller = createController(doc, { now: () => clock, cooldownMs: 400 });
+  const controller = createController(doc, { now: () => clock, cooldownMs: 400, log() {} });
   return {
     body,
     controller,
@@ -17,9 +21,25 @@ function setup(children) {
   };
 }
 
-function headerOf(root) {
-  return root.querySelector(':scope > [data-component="collapsible-header"]');
-}
+test('start marks the document and logs that the script is running', () => {
+  const closed = collapsible({ classes: 'ui-thinking-collapsible', action: 'Thinking', open: false });
+  const body = collapsible({ classes: 'host', action: 'Host', open: true, children: [closed] });
+  body.className = 'body';
+  delete body.attrs['data-open'];
+  const doc = documentFor(body);
+  const logs = [];
+  const controller = createController(doc, { now: () => 1000, log: (message) => logs.push(message) });
+
+  controller.start();
+
+  assert.equal(doc.documentElement.getAttribute('data-expand-thinking'), 'active');
+  assert.equal(doc.documentElement.getAttribute('data-expand-thinking-opened'), '1');
+  assert.deepEqual(logs, [
+    '[expand-thinking] running',
+    '[expand-thinking] opened 1 thinking row(s) so far',
+  ]);
+  assert.equal(headerOf(closed).clicked, 1);
+});
 
 test('opens a closed thinking row and leaves an open one alone', () => {
   const closed = collapsible({ classes: 'ui-thinking-collapsible', action: 'Plan the edit', open: false });

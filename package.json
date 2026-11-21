@@ -27,6 +27,10 @@
       {
         "command": "cursorExpandThinking.disable",
         "title": "Expand Thinking: Disable"
+      },
+      {
+        "command": "cursorExpandThinking.showLog",
+        "title": "Expand Thinking: Show Log"
       }
     ]
   }

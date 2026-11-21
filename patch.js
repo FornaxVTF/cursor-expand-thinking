@@ -70,9 +70,9 @@ async function updateChecksum(appRoot, htmlBuffer) {
   const productPath = productPathFor(appRoot);
   const productText = await fs.readFile(productPath, 'utf8');
   const next = withChecksum(productText, checksumFor(htmlBuffer));
-  if (next !== productText) {
-    await writeFileAtomic(productPath, next);
-  }
+  if (next === productText) return false;
+  await writeFileAtomic(productPath, next);
+  return true;
 }
 
 async function filesEqual(a, b) {
@@ -98,15 +98,36 @@ async function enable({ appRoot, extensionRoot }) {
 
   const original = await fs.readFile(htmlPath);
   const html = original.toString('utf8');
-  if (isPatched(html)) {
-    return { changed: scriptChanged };
+  let htmlChanged = false;
+  if (!isPatched(html)) {
+    await fs.copyFile(htmlPath, backupPath);
+    await writeFileAtomic(htmlPath, insertScript(html));
+    htmlChanged = true;
   }
 
-  await fs.copyFile(htmlPath, backupPath);
-  const patched = insertScript(html);
-  await writeFileAtomic(htmlPath, patched);
-  await updateChecksum(appRoot, Buffer.from(patched, 'utf8'));
-  return { changed: true };
+  let checksumChanged = false;
+  try {
+    checksumChanged = await updateChecksum(appRoot, await fs.readFile(htmlPath));
+  } catch (err) {
+    if (htmlChanged) {
+      const backup = await fs.readFile(backupPath);
+      await writeFileAtomic(htmlPath, backup);
+      try {
+        await updateChecksum(appRoot, backup);
+      } catch {
+        // Keep the checksum error behind the original failure.
+      }
+    }
+    throw err;
+  }
+
+  return {
+    changed: scriptChanged || htmlChanged || checksumChanged,
+    scriptChanged,
+    htmlChanged,
+    checksumChanged,
+    patched: true,
+  };
 }
 
 async function disable({ appRoot }) {
@@ -124,12 +145,19 @@ async function disable({ appRoot }) {
   }
 
   const changed = restored !== current;
+  let checksumChanged = false;
   if (changed) {
     await writeFileAtomic(htmlPath, restored);
-    await updateChecksum(appRoot, Buffer.from(restored, 'utf8'));
+    checksumChanged = await updateChecksum(appRoot, Buffer.from(restored, 'utf8'));
   }
   await fs.rm(scriptDest, { force: true });
-  return { changed };
+  return {
+    changed: changed || checksumChanged,
+    htmlChanged: changed,
+    checksumChanged,
+    patched: isPatched(changed ? restored : current),
+    scriptChanged: false,
+  };
 }
 
 module.exports = {

@@ -93,3 +93,24 @@ test('enable patches html and checksum, and disable restores both', async () => 
   assert.equal(fs.existsSync(path.join(htmlDir, 'expand-thinking.js')), false);
   assert.equal(isPatched(removeScript(patched)), false);
 });
+
+test('enable repairs a stale checksum without rewriting a patched workbench file', async () => {
+  const { appRoot, extensionRoot, htmlDir } = makeApp();
+  await enable({ appRoot, extensionRoot });
+  const htmlPath = path.join(htmlDir, 'workbench.html');
+  const patched = fs.readFileSync(htmlPath);
+
+  const productPath = path.join(appRoot, 'product.json');
+  const stale = JSON.parse(fs.readFileSync(productPath, 'utf8'));
+  stale.checksums[CHECKSUM_KEY] = 'stale';
+  fs.writeFileSync(productPath, JSON.stringify(stale));
+
+  const repaired = await enable({ appRoot, extensionRoot });
+  assert.equal(repaired.htmlChanged, false);
+  assert.equal(repaired.checksumChanged, true);
+  assert.equal(repaired.changed, true);
+  assert.deepEqual(fs.readFileSync(htmlPath), patched);
+  const product = JSON.parse(fs.readFileSync(productPath, 'utf8'));
+  assert.equal(product.checksums[CHECKSUM_KEY], checksumFor(patched));
+  assert.equal(product.checksums['vs/code/electron-sandbox/workbench/workbench.js'], 'leave-me');
+});

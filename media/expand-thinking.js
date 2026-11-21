@@ -45,13 +45,37 @@
     return false;
   }
 
+  function defaultLog(message) {
+    var consoleRef = typeof console !== 'undefined' ? console : null;
+    if (consoleRef && consoleRef.info) consoleRef.info(message);
+  }
+
   function createController(doc, options) {
     var opts = options || {};
     var now = opts.now || function () { return Date.now(); };
+    var log = opts.log || defaultLog;
     var cooldownMs = opts.cooldownMs == null ? CLICK_COOLDOWN_MS : opts.cooldownMs;
     var userCollapsed = new WeakSet();
     var lastClick = new WeakMap();
     var scheduled = false;
+    var opened = 0;
+    var lastOpenLog = null;
+
+    function mark() {
+      var root = doc.documentElement;
+      if (!root || !root.setAttribute) return;
+      root.setAttribute('data-expand-thinking', 'active');
+      root.setAttribute('data-expand-thinking-opened', String(opened));
+    }
+
+    function noteOpened(clicks) {
+      if (!clicks) return;
+      opened += clicks;
+      mark();
+      if (lastOpenLog !== null && now() - lastOpenLog < 2000) return;
+      lastOpenLog = now();
+      log('[expand-thinking] opened ' + opened + ' thinking row(s) so far');
+    }
 
     function expand(root) {
       if (!isTarget(root) || userCollapsed.has(root) || !isClosed(root)) return false;
@@ -87,7 +111,10 @@
       var root = header.closest('.ui-collapsible');
       if (!root || !isTarget(root)) return;
       if (isClosed(root)) userCollapsed.delete(root);
-      else userCollapsed.add(root);
+      else {
+        userCollapsed.add(root);
+        log('[expand-thinking] keeping a manually collapsed row closed');
+      }
     }
 
     function schedule() {
@@ -95,7 +122,7 @@
       scheduled = true;
       setTimeout(function () {
         scheduled = false;
-        expandAll();
+        noteOpened(expandAll());
       }, 50);
     }
 
@@ -113,7 +140,9 @@
           attributeFilter: ['data-open', 'data-closed'],
         });
       }
-      expandAll();
+      mark();
+      log('[expand-thinking] running');
+      noteOpened(expandAll());
       return controller;
     }
 
