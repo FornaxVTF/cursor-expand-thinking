@@ -25,7 +25,7 @@
   function isTarget(root) {
     if (!root || !root.classList) return false;
     if (root.classList.contains('ui-thinking-collapsible')) return true;
-    if (root.classList.contains('ui-step-group-collapsible')) return isThinkingGroupLabel(actionText(root));
+    if (root.classList.contains('ui-step-group-collapsible')) return true;
     if (root.matches && root.matches('button, [role="button"]')) return isThinkingGroupLabel(actionText(root));
     return false;
   }
@@ -74,7 +74,7 @@
       mark();
       if (lastOpenLog !== null && now() - lastOpenLog < 2000) return;
       lastOpenLog = now();
-      log('[expand-thinking] opened ' + opened + ' thinking row(s) so far');
+      log('[expand-thinking] opened ' + opened + ' row(s) so far');
     }
 
     function expand(root) {
@@ -103,13 +103,15 @@
       return clicks;
     }
 
-    function onPointerDown(event) {
-      var target = event && event.target;
+    // header.click() from expand() dispatches an untrusted click; keyboard activation is trusted.
+    function onClick(event) {
+      if (!event || !event.isTrusted) return;
+      var target = event.target;
       if (!target || !target.closest) return;
       var header = target.closest(HEADER_SELECTOR);
       if (!header) return;
       var root = header.closest('.ui-collapsible');
-      if (!root || !isTarget(root)) return;
+      if (!root) return;
       if (isClosed(root)) userCollapsed.delete(root);
       else {
         userCollapsed.add(root);
@@ -129,7 +131,7 @@
     function start() {
       if (doc.__cursorExpandThinking) return doc.__cursorExpandThinking;
       doc.__cursorExpandThinking = controller;
-      doc.addEventListener('pointerdown', onPointerDown, true);
+      doc.addEventListener('click', onClick, true);
       var Observer = doc.defaultView && doc.defaultView.MutationObserver;
       if (Observer && doc.body) {
         var observer = new Observer(schedule);
@@ -149,7 +151,7 @@
     var controller = {
       expand: expand,
       expandAll: expandAll,
-      onPointerDown: onPointerDown,
+      onClick: onClick,
       start: start,
     };
     return controller;
