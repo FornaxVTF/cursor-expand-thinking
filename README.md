@@ -9,7 +9,7 @@ Cursor has no setting for this. The chat UI is part of the desktop app, so this 
 - the matching checksum in `product.json`
 - `molten/dist/renderer/index.html`, the Agents Window page, when the install has one. It gets the same script tag and its own copy of `expand-thinking.js`. It has no checksum entry, so a reload of the Agents Window picks it up.
 
-Backups are saved as `workbench.html.expand-thinking.bak` and `index.html.expand-thinking.bak`. On later startups the extension reapplies the patch if a Cursor update removed it.
+A backup of `workbench.html` is saved as `workbench.html.expand-thinking.bak`. On later startups the extension reapplies the patch if a Cursor update removed it.
 
 ## Install
 
@@ -27,7 +27,7 @@ The first patch updates `workbench.html` and the checksum in `product.json`. Cur
 ## Commands
 
 - **Expand Thinking: Enable** patches the running install.
-- **Expand Thinking: Disable** restores `workbench.html` from the backup, updates the checksum, and removes the injected script. In the Agents Window page it removes the script tag from the current file rather than restoring the backup, because that page names hashed assets that change with each Cursor update.
+- **Expand Thinking: Disable** restores `workbench.html` from the backup, updates the checksum, and removes the injected script. In the Agents Window page it removes the script tag from the current file and keeps no backup, because that page names hashed assets that change with each Cursor update.
 - **Expand Thinking: Show Log** opens the Output panel.
 
 ## Checking that it is running

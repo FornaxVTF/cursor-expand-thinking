@@ -74,15 +74,11 @@
       mark();
       if (lastOpenLog !== null && now() - lastOpenLog < 2000) return;
       lastOpenLog = now();
-      log('[expand-thinking] opened ' + opened + ' thinking row(s) so far');
+      log('[expand-thinking] opened ' + opened + ' row(s) so far');
     }
 
     function expand(root) {
-      return isTarget(root) && open(root);
-    }
-
-    function open(root) {
-      if (userCollapsed.has(root) || !isClosed(root)) return false;
+      if (!isTarget(root) || userCollapsed.has(root) || !isClosed(root)) return false;
       if (lastClick.has(root) && now() - lastClick.get(root) < cooldownMs) return false;
       var header = root.matches && root.matches('button, [role="button"]') ? root : headerOf(root);
       if (!header || typeof header.click !== 'function') return false;
@@ -104,19 +100,13 @@
         if (!isThinkingGroupLabel(actionText(buttons[i]))) continue;
         if (expand(buttons[i])) clicks++;
       }
-      var thoughts = doc.body.querySelectorAll('.ui-thinking-collapsible');
-      for (i = 0; i < thoughts.length; i++) {
-        var parent = thoughts[i].parentElement && thoughts[i].parentElement.closest('.ui-collapsible');
-        while (parent) {
-          if (open(parent)) clicks++;
-          parent = parent.parentElement && parent.parentElement.closest('.ui-collapsible');
-        }
-      }
       return clicks;
     }
 
-    function onPointerDown(event) {
-      var target = event && event.target;
+    // header.click() from expand() dispatches an untrusted click; keyboard activation is trusted.
+    function onClick(event) {
+      if (!event || !event.isTrusted) return;
+      var target = event.target;
       if (!target || !target.closest) return;
       var header = target.closest(HEADER_SELECTOR);
       if (!header) return;
@@ -141,7 +131,7 @@
     function start() {
       if (doc.__cursorExpandThinking) return doc.__cursorExpandThinking;
       doc.__cursorExpandThinking = controller;
-      doc.addEventListener('pointerdown', onPointerDown, true);
+      doc.addEventListener('click', onClick, true);
       var Observer = doc.defaultView && doc.defaultView.MutationObserver;
       if (Observer && doc.body) {
         var observer = new Observer(schedule);
@@ -161,7 +151,7 @@
     var controller = {
       expand: expand,
       expandAll: expandAll,
-      onPointerDown: onPointerDown,
+      onClick: onClick,
       start: start,
     };
     return controller;

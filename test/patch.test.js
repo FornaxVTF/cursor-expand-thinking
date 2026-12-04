@@ -134,6 +134,37 @@ test('enable patches the Agents Window page, and disable restores it byte for by
   assert.equal(fs.existsSync(path.join(agentsDir, 'expand-thinking.js')), false);
 });
 
+test('enable patches an Agents Window head tag with attributes, and disable restores it byte for byte', async () => {
+  const { appRoot, extensionRoot } = makeApp();
+  const original = AGENTS_FIXTURE_HTML.replace('  <head>', '  <head lang="en">');
+  const agentsDir = addAgentsWindow(appRoot, original);
+  const indexPath = path.join(agentsDir, 'index.html');
+
+  const enabled = await enable({ appRoot, extensionRoot });
+  assert.equal(enabled.agentsChanged, true);
+  const patched = fs.readFileSync(indexPath, 'utf8');
+  assert.equal(isPatched(patched), true);
+  assert.ok(patched.indexOf('<head lang="en">') < patched.indexOf('expand-thinking.js'));
+  assert.ok(patched.indexOf('expand-thinking.js') < patched.indexOf('document-abc123.js'));
+
+  await disable({ appRoot });
+  assert.equal(fs.readFileSync(indexPath, 'utf8'), original);
+});
+
+test('an Agents Window page with no head tag does not stop the workbench patch', async () => {
+  const { appRoot, extensionRoot, htmlDir } = makeApp();
+  const broken = '<!doctype html>\n<html><body></body></html>\n';
+  const agentsDir = addAgentsWindow(appRoot, broken);
+
+  const enabled = await enable({ appRoot, extensionRoot });
+  assert.equal(enabled.patched, true);
+  assert.equal(enabled.agentsChanged, false);
+  assert.match(enabled.agentsError.message, /head/);
+  assert.equal(isPatched(fs.readFileSync(path.join(htmlDir, 'workbench.html'), 'utf8')), true);
+  assert.equal(fs.readFileSync(path.join(agentsDir, 'index.html'), 'utf8'), broken);
+  assert.equal(fs.existsSync(path.join(agentsDir, 'expand-thinking.js')), false);
+});
+
 test('disable keeps a Cursor-updated Agents Window page instead of restoring the old backup', async () => {
   const { appRoot, extensionRoot } = makeApp();
   const agentsDir = addAgentsWindow(appRoot);

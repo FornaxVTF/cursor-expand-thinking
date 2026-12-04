@@ -47,6 +47,7 @@ function logState(log, result, restartPending) {
   if (result.scriptChanged !== undefined) log(`injected script updated: ${result.scriptChanged ? 'yes' : 'no'}`);
   if (result.checksumChanged !== undefined) log(`checksum updated: ${result.checksumChanged ? 'yes' : 'no'}`);
   if (result.agentsChanged !== undefined) log(`Agents Window index.html updated: ${result.agentsChanged ? 'yes' : 'no'}`);
+  if (result.agentsError) log(`Agents Window index.html failed: ${result.agentsError.message}`);
   if (restartPending) {
     log('Restart Cursor so the main process reads the updated checksum from product.json. The corrupt-install warning is that check comparing the patched file with the checksum this process loaded at startup.');
     return;
