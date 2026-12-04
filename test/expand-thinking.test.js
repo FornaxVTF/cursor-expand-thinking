@@ -51,16 +51,16 @@ test('opens a closed thinking row and leaves an open one alone', () => {
   assert.equal(headerOf(opened).clicked, 0);
 });
 
-test('opens Thinking and Thought activity groups and skips other groups', () => {
-  const thinking = collapsible({ classes: 'ui-step-group-collapsible', action: 'Thinking', open: false });
-  const thought = collapsible({ classes: 'ui-step-group-collapsible', action: 'Thought', open: false });
-  const explored = collapsible({ classes: 'ui-step-group-collapsible', action: 'Explored', open: false });
-  const { controller } = setup([thinking, thought, explored]);
+test('opens every closed group whatever its label, and leaves single tool rows closed', () => {
+  const edited = collapsible({ classes: 'ui-step-group-collapsible', action: 'Edited', open: false });
+  const worked = collapsible({ classes: 'ui-step-group-collapsible', action: 'Worked', open: false });
+  const shellRow = collapsible({ classes: 'ui-collapsible', action: 'Ran', open: false });
+  const { controller } = setup([edited, worked, shellRow]);
 
   assert.equal(controller.expandAll(), 2);
-  assert.equal(headerOf(thinking).clicked, 1);
-  assert.equal(headerOf(thought).clicked, 1);
-  assert.equal(headerOf(explored).clicked, 0);
+  assert.equal(headerOf(edited).clicked, 1);
+  assert.equal(headerOf(worked).clicked, 1);
+  assert.equal(headerOf(shellRow).clicked, 0);
 });
 
 test('opens a closed parent group before its nested thinking row', () => {

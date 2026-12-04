@@ -46,6 +46,7 @@ function logState(log, result, restartPending) {
   if (result.htmlChanged !== undefined) log(`workbench.html updated: ${result.htmlChanged ? 'yes' : 'no'}`);
   if (result.scriptChanged !== undefined) log(`injected script updated: ${result.scriptChanged ? 'yes' : 'no'}`);
   if (result.checksumChanged !== undefined) log(`checksum updated: ${result.checksumChanged ? 'yes' : 'no'}`);
+  if (result.agentsChanged !== undefined) log(`Agents Window index.html updated: ${result.agentsChanged ? 'yes' : 'no'}`);
   if (restartPending) {
     log('Restart Cursor so the main process reads the updated checksum from product.json. The corrupt-install warning is that check comparing the patched file with the checksum this process loaded at startup.');
     return;
@@ -69,7 +70,7 @@ async function promptRestart(channel, enabled) {
 
 async function promptReload() {
   const choice = await vscode.window.showInformationMessage(
-    'Reload the window to load the updated Expand Thinking script.',
+    'Reload the window to load the updated Expand Thinking script. Reload the Agents Window too if it is open.',
     'Reload Window'
   );
   if (choice === 'Reload Window') {
@@ -102,7 +103,7 @@ async function settle(context, channel, item, { enabled, result, fromCommand }) 
     await promptRestart(channel, enabled);
     return;
   }
-  if (result.scriptChanged && enabled && !restartPending) {
+  if ((result.scriptChanged || result.agentsChanged) && enabled && !restartPending) {
     await promptReload();
     return;
   }

@@ -3,6 +3,7 @@ const fs = require('fs/promises');
 const path = require('path');
 
 const HTML_RELATIVE = path.join('out', 'vs', 'code', 'electron-sandbox', 'workbench', 'workbench.html');
+const AGENTS_HTML_RELATIVE = path.join('molten', 'dist', 'renderer', 'index.html');
 const CHECKSUM_KEY = 'vs/code/electron-sandbox/workbench/workbench.html';
 const SCRIPT_TAG = '<script src="./expand-thinking.js"></script>';
 const WORKBENCH_SCRIPT = /(<script\s+src="\.\/workbench\.js"[^>]*><\/script>)/;
@@ -21,6 +22,10 @@ function backupPathFor(appRoot) {
 
 function scriptDestFor(appRoot) {
   return path.join(path.dirname(htmlPathFor(appRoot)), 'expand-thinking.js');
+}
+
+function agentsHtmlPathFor(appRoot) {
+  return path.join(appRoot, AGENTS_HTML_RELATIVE);
 }
 
 function isPatched(html) {
@@ -50,6 +55,15 @@ function insertScript(html) {
   }
   const nl = html.includes('\r\n') ? '\r\n' : '\n';
   return html.replace(WORKBENCH_SCRIPT, `$1${nl}\t\t${SCRIPT_TAG}`);
+}
+
+function insertAgentsScript(html) {
+  if (isPatched(html)) return html;
+  if (!/<head>/.test(html)) {
+    throw new Error('Could not find the <head> tag in the Agents Window index.html');
+  }
+  const nl = html.includes('\r\n') ? '\r\n' : '\n';
+  return html.replace(/<head>/, `<head>${nl}    ${SCRIPT_TAG}`);
 }
 
 function removeScript(html) {
@@ -83,6 +97,47 @@ async function filesEqual(a, b) {
     if (err.code === 'ENOENT') return false;
     throw err;
   }
+}
+
+async function exists(filePath) {
+  try {
+    await fs.access(filePath);
+    return true;
+  } catch (err) {
+    if (err.code === 'ENOENT') return false;
+    throw err;
+  }
+}
+
+// The Agents Window loads its own page with no product.json checksum, and older installs do not ship it.
+async function enableAgents(appRoot, scriptSrc) {
+  const htmlPath = agentsHtmlPathFor(appRoot);
+  if (!(await exists(htmlPath))) return false;
+  const scriptDest = path.join(path.dirname(htmlPath), 'expand-thinking.js');
+  let changed = false;
+  if (!(await filesEqual(scriptSrc, scriptDest))) {
+    await fs.copyFile(scriptSrc, scriptDest);
+    changed = true;
+  }
+  const html = await fs.readFile(htmlPath, 'utf8');
+  if (!isPatched(html)) {
+    await fs.copyFile(htmlPath, htmlPath + '.expand-thinking.bak');
+    await writeFileAtomic(htmlPath, insertAgentsScript(html));
+    changed = true;
+  }
+  return changed;
+}
+
+async function disableAgents(appRoot) {
+  const htmlPath = agentsHtmlPathFor(appRoot);
+  if (!(await exists(htmlPath))) return false;
+  const current = await fs.readFile(htmlPath, 'utf8');
+  // Not restored from the backup: its hashed asset names go stale after a Cursor update.
+  const restored = removeScript(current);
+  const changed = restored !== current;
+  if (changed) await writeFileAtomic(htmlPath, restored);
+  await fs.rm(path.join(path.dirname(htmlPath), 'expand-thinking.js'), { force: true });
+  return changed;
 }
 
 async function enable({ appRoot, extensionRoot }) {
@@ -121,11 +176,14 @@ async function enable({ appRoot, extensionRoot }) {
     throw err;
   }
 
+  const agentsChanged = await enableAgents(appRoot, scriptSrc);
+
   return {
-    changed: scriptChanged || htmlChanged || checksumChanged,
+    changed: scriptChanged || htmlChanged || checksumChanged || agentsChanged,
     scriptChanged,
     htmlChanged,
     checksumChanged,
+    agentsChanged,
     patched: true,
   };
 }
@@ -151,10 +209,12 @@ async function disable({ appRoot }) {
     checksumChanged = await updateChecksum(appRoot, Buffer.from(restored, 'utf8'));
   }
   await fs.rm(scriptDest, { force: true });
+  const agentsChanged = await disableAgents(appRoot);
   return {
-    changed: changed || checksumChanged,
+    changed: changed || checksumChanged || agentsChanged,
     htmlChanged: changed,
     checksumChanged,
+    agentsChanged,
     patched: isPatched(changed ? restored : current),
     scriptChanged: false,
   };

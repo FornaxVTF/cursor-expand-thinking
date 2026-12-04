@@ -25,7 +25,7 @@
   function isTarget(root) {
     if (!root || !root.classList) return false;
     if (root.classList.contains('ui-thinking-collapsible')) return true;
-    if (root.classList.contains('ui-step-group-collapsible')) return isThinkingGroupLabel(actionText(root));
+    if (root.classList.contains('ui-step-group-collapsible')) return true;
     if (root.matches && root.matches('button, [role="button"]')) return isThinkingGroupLabel(actionText(root));
     return false;
   }
@@ -78,7 +78,11 @@
     }
 
     function expand(root) {
-      if (!isTarget(root) || userCollapsed.has(root) || !isClosed(root)) return false;
+      return isTarget(root) && open(root);
+    }
+
+    function open(root) {
+      if (userCollapsed.has(root) || !isClosed(root)) return false;
       if (lastClick.has(root) && now() - lastClick.get(root) < cooldownMs) return false;
       var header = root.matches && root.matches('button, [role="button"]') ? root : headerOf(root);
       if (!header || typeof header.click !== 'function') return false;
@@ -100,6 +104,14 @@
         if (!isThinkingGroupLabel(actionText(buttons[i]))) continue;
         if (expand(buttons[i])) clicks++;
       }
+      var thoughts = doc.body.querySelectorAll('.ui-thinking-collapsible');
+      for (i = 0; i < thoughts.length; i++) {
+        var parent = thoughts[i].parentElement && thoughts[i].parentElement.closest('.ui-collapsible');
+        while (parent) {
+          if (open(parent)) clicks++;
+          parent = parent.parentElement && parent.parentElement.closest('.ui-collapsible');
+        }
+      }
       return clicks;
     }
 
@@ -109,7 +121,7 @@
       var header = target.closest(HEADER_SELECTOR);
       if (!header) return;
       var root = header.closest('.ui-collapsible');
-      if (!root || !isTarget(root)) return;
+      if (!root) return;
       if (isClosed(root)) userCollapsed.delete(root);
       else {
         userCollapsed.add(root);
