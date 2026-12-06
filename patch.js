@@ -3,9 +3,11 @@ const fs = require('fs/promises');
 const path = require('path');
 
 const HTML_RELATIVE = path.join('out', 'vs', 'code', 'electron-sandbox', 'workbench', 'workbench.html');
+const AGENTS_HTML_RELATIVE = path.join('molten', 'dist', 'renderer', 'index.html');
 const CHECKSUM_KEY = 'vs/code/electron-sandbox/workbench/workbench.html';
 const SCRIPT_TAG = '<script src="./expand-thinking.js"></script>';
 const WORKBENCH_SCRIPT = /(<script\s+src="\.\/workbench\.js"[^>]*><\/script>)/;
+const HEAD_TAG = /<head(\s[^>]*)?>/i;
 
 function htmlPathFor(appRoot) {
   return path.join(appRoot, HTML_RELATIVE);
@@ -21,6 +23,14 @@ function backupPathFor(appRoot) {
 
 function scriptDestFor(appRoot) {
   return path.join(path.dirname(htmlPathFor(appRoot)), 'expand-thinking.js');
+}
+
+function agentsHtmlPathFor(appRoot) {
+  return path.join(appRoot, AGENTS_HTML_RELATIVE);
+}
+
+function agentsScriptDestFor(appRoot) {
+  return path.join(path.dirname(agentsHtmlPathFor(appRoot)), 'expand-thinking.js');
 }
 
 function isPatched(html) {
@@ -50,6 +60,15 @@ function insertScript(html) {
   }
   const nl = html.includes('\r\n') ? '\r\n' : '\n';
   return html.replace(WORKBENCH_SCRIPT, `$1${nl}\t\t${SCRIPT_TAG}`);
+}
+
+function insertAgentsScript(html) {
+  if (isPatched(html)) return html;
+  if (!HEAD_TAG.test(html)) {
+    throw new Error('Could not find the <head> tag in the Agents Window index.html');
+  }
+  const nl = html.includes('\r\n') ? '\r\n' : '\n';
+  return html.replace(HEAD_TAG, (tag) => `${tag}${nl}    ${SCRIPT_TAG}`);
 }
 
 function removeScript(html) {
@@ -83,6 +102,47 @@ async function filesEqual(a, b) {
     if (err.code === 'ENOENT') return false;
     throw err;
   }
+}
+
+// The Agents Window loads its own page with no product.json checksum, and older installs do not ship it.
+async function enableAgents(appRoot, scriptSrc) {
+  const htmlPath = agentsHtmlPathFor(appRoot);
+  let html;
+  try {
+    html = await fs.readFile(htmlPath, 'utf8');
+  } catch (err) {
+    if (err.code === 'ENOENT') return false;
+    throw err;
+  }
+  const next = insertAgentsScript(html);
+  const scriptDest = agentsScriptDestFor(appRoot);
+  let changed = false;
+  if (!(await filesEqual(scriptSrc, scriptDest))) {
+    await fs.copyFile(scriptSrc, scriptDest);
+    changed = true;
+  }
+  if (next !== html) {
+    await writeFileAtomic(htmlPath, next);
+    changed = true;
+  }
+  return changed;
+}
+
+async function disableAgents(appRoot) {
+  const htmlPath = agentsHtmlPathFor(appRoot);
+  let current;
+  try {
+    current = await fs.readFile(htmlPath, 'utf8');
+  } catch (err) {
+    if (err.code === 'ENOENT') return false;
+    throw err;
+  }
+  // No backup is kept: the page's hashed asset names go stale after a Cursor update.
+  const restored = removeScript(current);
+  const changed = restored !== current;
+  if (changed) await writeFileAtomic(htmlPath, restored);
+  await fs.rm(agentsScriptDestFor(appRoot), { force: true });
+  return changed;
 }
 
 async function enable({ appRoot, extensionRoot }) {
@@ -121,11 +181,21 @@ async function enable({ appRoot, extensionRoot }) {
     throw err;
   }
 
+  let agentsChanged = false;
+  let agentsError;
+  try {
+    agentsChanged = await enableAgents(appRoot, scriptSrc);
+  } catch (err) {
+    agentsError = err;
+  }
+
   return {
-    changed: scriptChanged || htmlChanged || checksumChanged,
+    changed: scriptChanged || htmlChanged || checksumChanged || agentsChanged,
     scriptChanged,
     htmlChanged,
     checksumChanged,
+    agentsChanged,
+    agentsError,
     patched: true,
   };
 }
@@ -151,10 +221,19 @@ async function disable({ appRoot }) {
     checksumChanged = await updateChecksum(appRoot, Buffer.from(restored, 'utf8'));
   }
   await fs.rm(scriptDest, { force: true });
+  let agentsChanged = false;
+  let agentsError;
+  try {
+    agentsChanged = await disableAgents(appRoot);
+  } catch (err) {
+    agentsError = err;
+  }
   return {
-    changed: changed || checksumChanged,
+    changed: changed || checksumChanged || agentsChanged,
     htmlChanged: changed,
     checksumChanged,
+    agentsChanged,
+    agentsError,
     patched: isPatched(changed ? restored : current),
     scriptChanged: false,
   };

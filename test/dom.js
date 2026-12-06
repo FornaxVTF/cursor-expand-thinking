@@ -111,11 +111,17 @@ function collapsible({ classes, action, open, children = [] }) {
 }
 
 function documentFor(body) {
+  const listeners = {};
   return {
     body,
     documentElement: new FakeNode(),
     defaultView: {},
-    addEventListener() {},
+    addEventListener(type, listener) {
+      (listeners[type] = listeners[type] || []).push(listener);
+    },
+    dispatch(type, event) {
+      for (const listener of listeners[type] || []) listener(event);
+    },
   };
 }
 
